@@ -106,6 +106,12 @@ describe('applyDelta (properties)', () => {
     );
   });
 
+  it('refuses a header claiming a result its instructions do not produce, without allocating it', () => {
+    // A 2-byte base, then a result size of 2^49 and no instructions: no runtime can allocate it.
+    const delta = Uint8Array.from([2, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01]);
+    expect(outcomeOf(() => applyDelta(new Uint8Array(2), delta))).toBe('invalid_pack');
+  });
+
   it('refuses a valid delta applied to a base of another length', () => {
     fc.assert(
       fc.property(
