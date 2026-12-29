@@ -1,5 +1,14 @@
 # @leed-ai/git-gateway-core
 
+## 0.1.4
+
+### Patch Changes
+
+- [#40](https://github.com/leed-ai/git-gateway/pull/40) [`a64b2cb`](https://github.com/leed-ai/git-gateway/commit/a64b2cb05d180e8544f7feddcfcc2ef177224036) Thanks [@kingmesal](https://github.com/kingmesal)! - `applyDelta` measures a delta's instructions before allocating its result, so a delta whose header
+  claims a result its instructions do not produce is refused as `invalid_pack` without allocating it.
+  A pushed pack could otherwise make the gateway allocate an arbitrary amount of memory from a few
+  bytes of delta header, or fail with a `RangeError` instead of a refusal.
+
 ## 0.1.3
 
 ### Patch Changes

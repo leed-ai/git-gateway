@@ -1,5 +1,12 @@
 # @leed-ai/git-gateway-backend-gitlab
 
+## 0.1.4
+
+### Patch Changes
+
+- Updated dependencies [[`a64b2cb`](https://github.com/leed-ai/git-gateway/commit/a64b2cb05d180e8544f7feddcfcc2ef177224036)]:
+  - @leed-ai/git-gateway-core@0.1.4
+
 ## 0.1.3
 
 ### Patch Changes
