@@ -26,19 +26,19 @@ export function deltaResultSize(delta: Uint8Array): number {
   return readSize(delta, afterBase)[0];
 }
 
+/** One delta instruction: a copy of a byte range of the base, or an insert of literal bytes. */
+type Instruction = { readonly from: 'base' | 'delta'; readonly offset: number; readonly size: number };
+
 /**
- * Applies a git delta (the payload of an OFS_DELTA or REF_DELTA pack entry) to its base object:
- * the base size and result size, then copy instructions (byte ranges of the base) and insert
- * instructions (literal bytes). Throws an invalid_pack CoreError when the delta does not match
- * the base or its instructions run out of range.
+ * Walks a delta's instructions from `start`, checking each against the base and the delta, and
+ * calls `visit` with each one. Returns the number of bytes the instructions produce.
  */
-export function applyDelta(base: Uint8Array, delta: Uint8Array): Uint8Array {
-  const [baseSize, afterBase] = readSize(delta, 0);
-  if (baseSize !== base.length) {
-    throw badDelta(`the delta expects a ${baseSize}-byte base, the base has ${base.length}`, 0);
-  }
-  const [resultSize, start] = readSize(delta, afterBase);
-  const out = new Uint8Array(resultSize);
+function walkInstructions(
+  base: Uint8Array,
+  delta: Uint8Array,
+  start: number,
+  visit: (instruction: Instruction, written: number) => void,
+): number {
   let written = 0;
   let offset = start;
   while (offset < delta.length) {
@@ -60,22 +60,45 @@ export function applyDelta(base: Uint8Array, delta: Uint8Array): Uint8Array {
         }
       }
       if (copySize === 0) copySize = 0x10000;
-      if (offset > delta.length || copyOffset + copySize > base.length || written + copySize > resultSize) {
-        throw badDelta('a copy instruction runs past the base or the result', offset);
+      if (offset > delta.length || copyOffset + copySize > base.length) {
+        throw badDelta('a copy instruction runs past the base or the delta', offset);
       }
-      out.set(base.subarray(copyOffset, copyOffset + copySize), written);
+      visit({ from: 'base', offset: copyOffset, size: copySize }, written);
       written += copySize;
     } else if (opcode !== 0) {
-      if (offset + opcode > delta.length || written + opcode > resultSize) {
-        throw badDelta('an insert instruction runs past the delta or the result', offset);
+      if (offset + opcode > delta.length) {
+        throw badDelta('an insert instruction runs past the delta', offset);
       }
-      out.set(delta.subarray(offset, offset + opcode), written);
+      visit({ from: 'delta', offset, size: opcode }, written);
       written += opcode;
       offset += opcode;
     } else {
       throw badDelta('reserved delta opcode 0', offset - 1);
     }
   }
-  if (written !== resultSize) throw badDelta(`the delta produced ${written} of ${resultSize} bytes`, offset);
+  return written;
+}
+
+/**
+ * Applies a git delta (the payload of an OFS_DELTA or REF_DELTA pack entry) to its base object:
+ * the base size and result size, then copy instructions (byte ranges of the base) and insert
+ * instructions (literal bytes). Throws an invalid_pack CoreError when the delta does not match
+ * the base or its instructions run out of range. The instructions are measured before the result
+ * is allocated, so a header claiming a result the instructions do not produce allocates nothing.
+ */
+export function applyDelta(base: Uint8Array, delta: Uint8Array): Uint8Array {
+  const [baseSize, afterBase] = readSize(delta, 0);
+  if (baseSize !== base.length) {
+    throw badDelta(`the delta expects a ${baseSize}-byte base, the base has ${base.length}`, 0);
+  }
+  const [resultSize, start] = readSize(delta, afterBase);
+  const produced = walkInstructions(base, delta, start, () => {});
+  if (produced !== resultSize) {
+    throw badDelta(`the delta produced ${produced} of ${resultSize} bytes`, delta.length);
+  }
+  const out = new Uint8Array(resultSize);
+  walkInstructions(base, delta, start, ({ from, offset, size }, written) => {
+    out.set((from === 'base' ? base : delta).subarray(offset, offset + size), written);
+  });
   return out;
 }
